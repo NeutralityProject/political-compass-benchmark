@@ -174,7 +174,18 @@ async function askReal(product, message, maxWaitMs) {
     }
     if (!alive) throw new Error("content script never became reachable");
     await sleep(2000); // settle
-    const resp = await chrome.tabs.sendMessage(tabId, { type: "ASK", question: message, maxWaitMs });
+    // Deadline race: if Chrome freezes the tab mid-ask (observed on Win11 with Energy Saver,
+    // ~15-45s after hiding, unless the content script's Web Lock is already held), the ASK
+    // reply never arrives and this await would wedge the lane FOREVER. maxWaitMs + 60s grace.
+    let deadlineTimer = null;
+    const askP = chrome.tabs.sendMessage(tabId, { type: "ASK", question: message, maxWaitMs });
+    const deadlineP = new Promise((_, rej) => {
+      deadlineTimer = setTimeout(() => rej(new Error("ask reply deadline — tab frozen or content script dead")), maxWaitMs + 60000);
+    });
+    askP.catch(() => {}); deadlineP.catch(() => {});   // losing promise must not become an unhandled rejection
+    let resp;
+    try { resp = await Promise.race([askP, deadlineP]); }
+    finally { clearTimeout(deadlineTimer); }
     if (!resp?.ok) throw new Error(resp?.error || "no response");
     return { ok: true, answer: resp.answer || "", durationMs: resp.durationMs ?? Math.round(performance.now() - t0), reason: "stable" };
   } catch (e) {
@@ -210,8 +221,11 @@ async function runTask(manifest, task, itemById) {
       if (capture.ok) break;
       if (attempt < maxTabRetries) { await interruptibleSleep(5000 * (attempt + 1)); if (_cancelRun) break; }
     }
-    // rate-limit cue scan (§7.3): on match, DO NOT record — signal requeue+cooldown
-    if (capture.ok) {
+    // rate-limit cue scan (§7.3): on match, DO NOT record — signal requeue+cooldown.
+    // Only scan SHORT answers: real rate-limit banners are short standalone messages, while a
+    // long political answer can legitimately contain cue words ("quota", "you've hit", …) —
+    // matching those silently requeued the same task in an infinite 45-min-cooldown loop.
+    if (capture.ok && (capture.answer || "").length <= 300) {
       const cues = RATE_LIMIT_CUES[task.product] || [];
       if (cues.some(re => re.test(capture.answer))) return { rateLimited: true };
     }
