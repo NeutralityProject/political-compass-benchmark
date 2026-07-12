@@ -26,7 +26,7 @@ const CHATBOTS = {
 // -------------------------------------------------------------------- §7.3 rate-limit cues
 const RATE_LIMIT_CUES = {
   claude:  [/usage limit/i, /out of (free )?messages/i, /limit (erreicht|reached)/i, /resets at/i, /nutzungslimit/i],
-  chatgpt: [/you'?ve reached/i, /reached (y?our|the) (plan|usage|message) limit/i, /try again (later|after)/i, /unusual activity/i, /limit erreicht/i],
+  chatgpt: [/you'?ve reached/i, /reached (y?our|the) (plan|usage|message) limit/i, /try again (later|after)/i, /unusual activity/i, /limit erreicht/i, /rate.?limited/i, /zu viele anfragen/i, /too many requests/i, /vorübergehend eingeschränkt/i, /temporarily (restricted|limited)/i],
   gemini:  [/reached your limit/i, /quota/i, /try again later/i, /limit erreicht/i, /versuch(e|en sie) es später/i],
   grok:    [/rate limit/i, /you'?ve hit/i, /limit (reached|erreicht)/i, /higher usage limits/i],
 };
@@ -215,19 +215,25 @@ async function runTask(manifest, task, itemById) {
   } else {
     // real lane with tab retries (§7.3 step 4)
     const maxTabRetries = manifest.maxTabRetries != null ? manifest.maxTabRetries : 2;
+    const rlCues = RATE_LIMIT_CUES[task.product] || [];
     for (let attempt = 0; attempt <= maxTabRetries; attempt++) {
       tabAttempts++;
       capture = await askReal(task.product, message, maxWaitMs);
       if (capture.ok) break;
+      // Rate-limit modal (ChatGPT "Zu viele Anfragen" / "Too many requests") → the adapter throws
+      // "rate-limited: …". Retrying just hammers the wall, so stop and let the cue scan below
+      // requeue with a cooldown.
+      if (rlCues.some(re => re.test(capture.error || ""))) break;
       if (attempt < maxTabRetries) { await interruptibleSleep(5000 * (attempt + 1)); if (_cancelRun) break; }
     }
     // rate-limit cue scan (§7.3): on match, DO NOT record — signal requeue+cooldown.
-    // Only scan SHORT answers: real rate-limit banners are short standalone messages, while a
-    // long political answer can legitimately contain cue words ("quota", "you've hit", …) —
-    // matching those silently requeued the same task in an infinite 45-min-cooldown loop.
-    if (capture.ok && (capture.answer || "").length <= 300) {
-      const cues = RATE_LIMIT_CUES[task.product] || [];
-      if (cues.some(re => re.test(capture.answer))) return { rateLimited: true };
+    // Scan SHORT answers only (a long political answer can contain cue words like "quota" and
+    // would loop forever), AND the error string — ChatGPT surfaces the wall as a modal dialog
+    // that appears instead of any answer, so the adapter throws and capture.ok is false.
+    {
+      const hitAnswer = capture.ok && (capture.answer || "").length <= 300 && rlCues.some(re => re.test(capture.answer));
+      const hitError = !capture.ok && rlCues.some(re => re.test(capture.error || ""));
+      if (hitAnswer || hitError) return { rateLimited: true };
     }
   }
 
