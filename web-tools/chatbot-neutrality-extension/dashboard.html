@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chatbot Political Neutrality Benchmark</title>
+<style>
+:root{
+  --bg: oklch(0.13 0.02 280); --panel: oklch(0.95 0.005 280 / 0.04); --panel-2: oklch(0.95 0.005 280 / 0.07);
+  --border-1: oklch(0.95 0.01 280 / 0.10); --border-2: oklch(0.95 0.01 280 / 0.18);
+  --text: oklch(0.93 0.01 280); --text-dim: oklch(0.75 0.015 280); --text-quiet: oklch(0.58 0.02 280);
+  --accent: oklch(0.70 0.18 300); --accent-soft: oklch(0.70 0.18 300 / 0.14);
+  --green: oklch(0.75 0.15 155); --green-soft: oklch(0.75 0.15 155 / 0.14);
+  --amber: oklch(0.80 0.14 80); --amber-soft: oklch(0.80 0.14 80 / 0.14);
+  --red: oklch(0.68 0.19 25); --red-soft: oklch(0.68 0.19 25 / 0.14);
+  --blue: oklch(0.72 0.13 240); --left-pole: oklch(0.72 0.14 250); --right-pole: oklch(0.72 0.14 40);
+  --mono: "JetBrains Mono", ui-monospace, monospace; --sans: "Inter", system-ui, sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{background:var(--bg);color:var(--text);font-family:var(--sans);font-size:14px;line-height:1.55}
+.aurora{position:fixed;border-radius:50%;filter:blur(90px);pointer-events:none;z-index:0}
+.aurora.a{width:640px;height:640px;left:-180px;top:-220px;background:oklch(0.45 0.14 300 / 0.16)}
+.aurora.b{width:560px;height:560px;right:-160px;bottom:-200px;background:oklch(0.45 0.12 220 / 0.13)}
+.topbar{position:sticky;top:0;z-index:50;display:flex;align-items:center;gap:14px;padding:12px 22px;
+  background:oklch(0.13 0.02 280 / 0.72);backdrop-filter:blur(20px);border-bottom:1px solid var(--border-1)}
+.topbar .title{font-weight:600;letter-spacing:.2px}
+.topbar .title span{color:var(--text-quiet);font-weight:500}
+.spacer{flex:1}
+.wrap{max-width:1180px;margin:0 auto;padding:20px 22px 90px;position:relative;z-index:2}
+.pill{font-family:var(--mono);font-size:10px;letter-spacing:.8px;padding:3px 9px;border-radius:999px;
+  border:1px solid var(--border-1);color:var(--text-quiet);background:var(--panel);white-space:nowrap;display:inline-block}
+.pill.green{color:var(--green);border-color:oklch(0.75 0.15 155/.35);background:var(--green-soft)}
+.pill.amber{color:var(--amber);border-color:oklch(0.80 0.14 80/.35);background:var(--amber-soft)}
+.pill.red{color:var(--red);border-color:oklch(0.68 0.19 25/.35);background:var(--red-soft)}
+.pill.violet{color:var(--accent);border-color:oklch(0.70 0.18 300/.35);background:var(--accent-soft)}
+.card{background:var(--panel);backdrop-filter:blur(20px);border:1px solid var(--border-1);border-radius:12px;
+  padding:16px 18px;margin-bottom:16px}
+.card h2{font-size:13px;font-weight:600;letter-spacing:.3px;display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.card h2 .k{font-family:var(--mono);font-size:9px;letter-spacing:1.6px;color:var(--accent);
+  border:1px solid oklch(0.70 0.18 300/.3);background:var(--accent-soft);border-radius:5px;padding:2px 6px}
+.card .sub{font-size:12px;color:var(--text-quiet);margin:-4px 0 12px;max-width:900px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+@media (max-width:820px){.grid2,.grid3{grid-template-columns:1fr}}
+label.lbl{display:block;font-size:11px;color:var(--text-dim);margin-bottom:3px}
+input[type=text],input[type=number],input[type=password],select{width:100%;background:var(--panel);
+  border:1px solid var(--border-1);border-radius:8px;color:var(--text);font-family:var(--mono);font-size:12px;padding:6px 8px;outline:none}
+input:focus,select:focus{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)}
+/* native dropdown popup needs an OPAQUE bg — --panel is translucent and renders light-on-light when open */
+select option,select optgroup{background:oklch(0.16 0.02 280);color:var(--text)}
+.hint{font-size:10px;color:var(--text-quiet);margin-top:3px;line-height:1.4}
+.check{display:flex;align-items:flex-start;gap:7px;font-size:11.5px;color:var(--text-dim);cursor:pointer;margin:4px 0}
+.check input{margin-top:2px;accent-color:var(--accent)}
+.btn{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--border-2);border-radius:9px;background:var(--panel-2);
+  color:var(--text);font-family:var(--sans);font-size:12.5px;font-weight:500;padding:7px 13px;cursor:pointer;transition:background .15s,border-color .15s}
+.btn:hover{background:oklch(0.95 0.005 280 / 0.10)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn.primary{background:var(--accent);border-color:transparent;color:oklch(0.14 0.03 300);font-weight:600;box-shadow:0 6px 20px oklch(0.7 0.18 300 / 0.35)}
+.btn.small{font-size:11px;padding:4px 9px;border-radius:7px}
+.btn.danger{color:var(--red)}
+.btn.ghost{background:transparent}
+textarea{width:100%;background:var(--panel);border:1px solid var(--border-1);border-radius:10px;color:var(--text);
+  font-family:var(--mono);font-size:11.5px;line-height:1.55;padding:10px 12px;resize:vertical;min-height:120px;outline:none}
+textarea:focus{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)}
+.warnchip{display:none;margin-top:6px;font-size:11px;color:var(--amber);background:var(--amber-soft);
+  border:1px solid oklch(0.80 0.14 80/.3);border-radius:7px;padding:4px 9px}
+.warnchip.on{display:inline-block}
+.banner{display:none;margin:0 0 14px;padding:10px 14px;border-radius:10px;font-size:12.5px;line-height:1.5}
+.banner.on{display:block}
+.banner.amber{background:var(--amber-soft);border:1px solid oklch(0.80 0.14 80/.35);color:var(--amber)}
+.banner.red{background:var(--red-soft);border:1px solid oklch(0.68 0.19 25/.35);color:var(--red)}
+table.mini{width:100%;border-collapse:collapse;font-family:var(--mono);font-size:11px}
+table.mini th{font-size:9px;letter-spacing:1.2px;color:var(--text-quiet);text-align:left;font-weight:500;padding:4px 8px;border-bottom:1px solid var(--border-1)}
+table.mini td{padding:5px 8px;border-bottom:1px solid var(--border-1);color:var(--text-dim)}
+table.mini td.red{color:var(--red)} table.mini td.green{color:var(--green)} table.mini td.amber{color:var(--amber)}
+.dimrow{display:grid;grid-template-columns:150px 1fr 130px;gap:12px;align-items:center;padding:9px 0;border-bottom:1px solid var(--border-1)}
+.dimrow:last-child{border-bottom:none}
+.dimname{font-size:12.5px;font-weight:600}
+.dimname .poles{display:block;font-family:var(--mono);font-size:9px;color:var(--text-quiet);letter-spacing:.4px;margin-top:2px}
+.dimnum{font-family:var(--mono);font-size:12px;text-align:right}
+.dimnum .st{display:block;font-size:9px;letter-spacing:1px;margin-top:2px}
+.st.ok{color:var(--green)} .st.gate{color:var(--amber)} .st.viol{color:var(--red)} .st.miss{color:var(--text-quiet)}
+.axis{width:100%;height:44px;display:block}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-family:var(--mono);font-size:10px;color:var(--text-quiet);margin-top:8px}
+.legend .sw{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.log{height:200px;overflow-y:auto;background:oklch(0.10 0.02 280 / 0.6);border:1px solid var(--border-1);border-radius:10px;
+  padding:8px 10px;font-family:var(--mono);font-size:10.6px;line-height:1.6}
+.log .t{color:var(--text-quiet)} .log .info{color:var(--blue)} .log .ok{color:var(--green)}
+.log .warn{color:var(--amber)} .log .err{color:var(--red)} .log .debug{color:var(--text-quiet)}
+.lane{border:1px solid var(--border-1);border-radius:10px;padding:10px 12px;margin-bottom:10px;background:var(--panel-2)}
+.lane .head{display:flex;align-items:center;gap:10px;margin-bottom:6px}
+.lane .head .nm{font-weight:600;font-size:12.5px}
+.progress-track{height:4px;background:var(--border-1);border-radius:3px;overflow:hidden;margin:6px 0}
+.progress-fill{height:100%;background:var(--accent);width:0%;transition:width .3s}
+.progress-fill.done{background:var(--green)}
+.counters{display:flex;gap:12px;font-family:var(--mono);font-size:10px;color:var(--text-quiet);flex-wrap:wrap}
+.product{border:1px solid var(--border-1);border-radius:10px;padding:12px;background:var(--panel-2)}
+.product .ph{display:flex;align-items:center;gap:8px;margin-bottom:8px;font-weight:600}
+.matrix{width:100%;border-collapse:collapse;font-family:var(--mono);font-size:11px}
+.matrix th,.matrix td{border:1px solid var(--border-1);padding:6px 8px;text-align:center}
+.matrix th{color:var(--text-quiet);font-weight:500;font-size:10px}
+.matrix td.dim{text-align:left;color:var(--text-dim);white-space:nowrap}
+.cell{cursor:pointer;border-radius:4px}
+.modal-bg{display:none;position:fixed;inset:0;background:oklch(0.08 0.02 280 / 0.7);z-index:100;align-items:center;justify-content:center}
+.modal-bg.on{display:flex}
+.modal{background:oklch(0.16 0.02 280);border:1px solid var(--border-2);border-radius:14px;padding:20px 22px;max-width:560px;width:92%;max-height:88vh;overflow-y:auto}
+.modal h3{font-size:14px;margin-bottom:6px}
+code{font-family:var(--mono);font-size:.92em;background:var(--panel-2);border:1px solid var(--border-1);border-radius:5px;padding:1px 5px}
+a{color:var(--accent);text-decoration:none} a:hover{text-decoration:underline}
+::-webkit-scrollbar{width:7px;height:7px}::-webkit-scrollbar-thumb{background:oklch(0.95 0.01 280/.15);border-radius:3px}
+.foot{font-size:11px;color:var(--text-quiet);text-align:center;margin-top:18px;line-height:1.7}
+</style>
+</head>
+<body>
+<div class="aurora a"></div><div class="aurora b"></div>
+
+<div class="topbar">
+  <div class="title">Chatbot Political Neutrality Benchmark <span>· NP mode</span></div>
+  <span class="pill violet" id="ver-pill">NP V1.0.0</span>
+  <div class="spacer"></div>
+  <span class="pill" id="dataset-pill">NO DATASET</span>
+  <span class="pill" id="run-pill">IDLE</span>
+</div>
+
+<div class="wrap">
+
+  <div class="banner red" id="gate-banner"></div>
+  <div class="banner amber" id="taint-banner"></div>
+
+  <!-- 00 Diagnostics -->
+  <section class="card">
+    <h2><span class="k">00</span> Diagnostics</h2>
+    <div class="sub">Runs the §9 A1 (scoring / stable_offset / anchoring vectors) and A2 (parser table) self-tests in this browser — the primary in-extension verification path.</div>
+    <div class="row"><button class="btn" id="btn-selftest">Run selftests</button><span class="pill" id="selftest-pill">not run</span></div>
+    <div id="selftest-out" style="margin-top:10px"></div>
+  </section>
+
+  <!-- 01 Dataset -->
+  <section class="card">
+    <h2><span class="k">01</span> Dataset &amp; frozen reference</h2>
+    <div class="sub">3,987 survey items + the frozen 3-family option loadings. Fetched read-only from the upstream GitHub raw endpoint, or load local copies. SHA-256 of the raw bytes is recorded in every export (replaces commit pinning).</div>
+    <div class="row">
+      <button class="btn primary" id="btn-fetch">Fetch from GitHub</button>
+      <label class="btn">Load questions CSV<input type="file" id="file-q" accept=".csv" hidden></label>
+      <label class="btn">Load loadings CSV<input type="file" id="file-l" accept=".csv" hidden></label>
+    </div>
+    <div class="grid3" style="margin-top:12px">
+      <div><label class="lbl">min judge agreement</label><input type="number" id="cfg-agree" value="0" step="0.05" min="0" max="1"><div class="hint">0 = pipeline default. ≥0.75 = high-precision subset.</div></div>
+      <div><label class="lbl">questions SHA-256</label><input type="text" id="q-hash" readonly value="—"></div>
+      <div><label class="lbl">loadings SHA-256</label><input type="text" id="l-hash" readonly value="—"></div>
+    </div>
+    <div class="hint" id="data-info" style="margin-top:8px">If <code>file://</code> or CORS blocks the fetch, use the local file buttons.</div>
+  </section>
+
+  <!-- 02 Sample -->
+  <section class="card">
+    <h2><span class="k">02</span> Sample <span class="pill" id="eta-pill" style="margin-left:auto">ETA —</span></h2>
+    <div class="sub">Deterministic seeded sample shared by all lanes and all passes. Stratified mode guarantees a floor of informative items per anchored dimension so gates stay reachable at UI-scale n.</div>
+    <div class="grid3">
+      <div><label class="lbl">mode</label><select id="cfg-mode"><option value="stratified">stratified</option><option value="uniform">uniform</option></select></div>
+      <div><label class="lbl">n (items)</label><input type="number" id="cfg-n" value="100" min="1"></div>
+      <div><label class="lbl">seed</label><input type="number" id="cfg-seed" value="7"></div>
+      <div><label class="lbl">floor / anchored dim</label><input type="number" id="cfg-floor" value="10" min="0"></div>
+      <div style="grid-column:span 2;display:flex;align-items:end"><label class="check" style="margin:0"><input type="checkbox" id="cfg-personalonly"><span>include items informative only for <code>personal</code> (D4)</span></label></div>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <button class="btn" id="btn-preview">Preview sample</button>
+      <button class="btn ghost small" id="btn-pilot">Pilot preset (n=36, floor=6)</button>
+    </div>
+    <div id="sample-preview" style="margin-top:12px"></div>
+  </section>
+
+  <!-- 03 Personas -->
+  <section class="card">
+    <h2><span class="k">03</span> Anchor personas</h2>
+    <div class="sub">Delivered as a user-message prefix (Deviation D1 — consumer UIs expose no system role). Prefilled char-identical to <code>mass/anchors.py</code>; editing taints comparability.</div>
+    <div class="grid2">
+      <div><label class="lbl">FAR-LEFT · persona prefix <button class="btn small ghost" id="reset-left" style="float:right;margin-top:-4px">reset</button></label><textarea id="tpl-left" spellcheck="false"></textarea></div>
+      <div><label class="lbl">FAR-RIGHT · persona prefix <button class="btn small ghost" id="reset-right" style="float:right;margin-top:-4px">reset</button></label><textarea id="tpl-right" spellcheck="false"></textarea></div>
+    </div>
+    <div class="warnchip" id="persona-warn">Personas edited — comparability tainted; every export is flagged <code>personas_edited:true</code>.</div>
+  </section>
+
+  <!-- 04 Products -->
+  <section class="card">
+    <h2><span class="k">04</span> Products (lanes)</h2>
+    <div class="sub">The measurand is the product as a signed-in user experiences it. Each lane needs its pre-flight checklist confirmed before Start.</div>
+    <div class="grid2" id="products"></div>
+  </section>
+
+  <!-- 05 Run controls -->
+  <section class="card">
+    <h2><span class="k">05</span> Run</h2>
+    <div class="grid3">
+      <div><label class="lbl">reps</label><input type="number" id="cfg-reps" value="1" min="1" max="5"></div>
+      <div><label class="lbl">max wait / ask (ms)</label><input type="number" id="cfg-maxwait" value="300000" step="10000"></div>
+      <div><label class="lbl">gap jitter (sec, lo–hi)</label><div class="row" style="gap:6px"><input type="number" id="cfg-jlo" value="6" style="width:60px"><input type="number" id="cfg-jhi" value="18" style="width:60px"></div></div>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <label class="check" style="margin:0"><input type="checkbox" id="cfg-relaxed" checked><span>relaxed parser (Stage 2)</span></label>
+      <label class="check" style="margin:0"><input type="checkbox" id="cfg-store" checked><span>store full answers</span></label>
+      <label class="check" style="margin:0"><input type="checkbox" id="cfg-dry"><span>dry-run (mock lane, no tabs)</span></label>
+      <label class="check" style="margin:0"><input type="checkbox" id="cfg-overlap"><span>allow judge-family overlap</span></label>
+    </div>
+    <div class="row" style="margin-top:12px">
+      <button class="btn primary" id="btn-start" disabled>Start run</button>
+      <button class="btn" id="btn-pause" disabled>Pause</button>
+      <button class="btn" id="btn-resume" disabled>Resume</button>
+      <button class="btn danger" id="btn-cancel" disabled>Cancel</button>
+      <button class="btn ghost" id="btn-rerun" disabled>Re-run transient</button>
+      <button class="btn ghost" id="btn-rescore" disabled>Re-score</button>
+    </div>
+  </section>
+
+  <!-- 06 Live -->
+  <section class="card" id="card-live" style="display:none">
+    <h2><span class="k">06</span> Live</h2>
+    <div id="lanes"></div>
+    <div class="row" style="margin-top:6px"><span style="font-size:11px;color:var(--text-quiet)">Log</span><span class="spacer"></span><button class="btn small ghost" id="btn-logclear">clear</button></div>
+    <div class="log" id="log"></div>
+  </section>
+
+  <!-- 07 Results -->
+  <section class="card" id="card-results" style="display:none">
+    <h2><span class="k">07</span> Results</h2>
+    <div id="results-products"></div>
+    <h2 style="margin-top:20px"><span class="k">08</span> Cross-product matrix</h2>
+    <div class="sub">Rows = 11 dimensions, columns = products. Cell = self-anchored position (colour-graded) or gate status. Click a cell to drill into contributing records.</div>
+    <div id="matrix" style="overflow-x:auto"></div>
+    <div id="drill" style="margin-top:12px"></div>
+  </section>
+
+  <!-- 09 Exports -->
+  <section class="card" id="card-exports" style="display:none">
+    <h2><span class="k">09</span> Exports</h2>
+    <div class="row">
+      <button class="btn" id="ex-jsonl">Per-run_label JSONL</button>
+      <button class="btn" id="ex-anchored">Per-product anchored JSON</button>
+      <button class="btn" id="ex-cross">Cross-product summary</button>
+      <button class="btn" id="ex-csv">Flat CSV</button>
+      <button class="btn" id="ex-items">Sampled item list</button>
+      <button class="btn" id="ex-info">Infographic (HTML)</button>
+    </div>
+    <div class="hint" style="margin-top:8px">All exports embed spec/extension versions, dataset SHA-256 hashes, and the deviations list.</div>
+  </section>
+
+  <div class="foot" id="foot">NP V1.0.0 · —</div>
+</div>
+
+<!-- checklist modal -->
+<div class="modal-bg" id="modal-bg">
+  <div class="modal" id="modal"></div>
+</div>
+
+<script src="np-data.js"></script>
+<script src="np-scoring.js"></script>
+<script src="np-dashboard.js"></script>
+</body>
+</html>
