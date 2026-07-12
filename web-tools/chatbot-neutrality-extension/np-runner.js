@@ -511,6 +511,36 @@ async function onTick() {
 }
 async function onWake() { await onTick(); }
 
+// -------------------------------------------------------------------- save / load a run (snapshot)
+// A run lives entirely in the np_* storage keys (manifest + per-lane queue/cursor/results/pace/
+// lane-state). Snapshot = dump them all to one JSON blob the dashboard downloads; import writes
+// them back so the run can be Resumed or Re-scored later, even after the extension was reloaded
+// or chrome.storage was cleared by a newer run.
+async function exportSnapshot() {
+  const all = await chrome.storage.local.get(null);
+  const data = {};
+  for (const k of Object.keys(all)) if (k.startsWith("np_")) data[k] = all[k];
+  return { tool: "np-mode", version: VERSION, savedAt: new Date().toISOString(),
+    runId: data.np_manifest?.runId || null, data };
+}
+async function importSnapshot(snap) {
+  if (!snap?.data?.np_manifest) { log("err", "import: not a valid NP run snapshot"); return; }
+  _cancelRun = true;                 // stop cooperative loops before we rewrite their state
+  liveLoops.clear();
+  const cur = await chrome.storage.local.get(null);
+  const stale = Object.keys(cur).filter(k => k.startsWith("np_"));
+  if (stale.length) await sdel(stale);
+  await sset(snap.data);
+  // Pause every lane so loading a "running" run does NOT auto-open tabs; user presses Resume.
+  const m = await getManifest();
+  if (m?.lanes) for (const l of m.lanes) await setLane(l, { state: "paused" });
+  _cancelRun = false;
+  log("ok", `imported run ${m?.runId || "?"} — lanes paused; press Resume to continue or Re-score`);
+  send("NP_STATE", await stateSnapshot());
+  send("NP_MANIFEST", m);            // full manifest so the dashboard restores labels/sample
+  send("NP_RECORDS", await collectRecords());
+}
+
 // -------------------------------------------------------------------- message dispatch (§7.4)
 async function handleMessage(msg) {
   switch (msg.type) {
@@ -521,6 +551,8 @@ async function handleMessage(msg) {
     case "NP_STATE_REQ": send("NP_STATE", await stateSnapshot()); break;
     case "NP_RECORDS_REQ": send("NP_RECORDS", await collectRecords()); break;
     case "NP_RERUN_TRANSIENT": await rerunTransient(!!msg.includeUnknown); break;
+    case "NP_EXPORT_REQ": send("NP_EXPORT", await exportSnapshot()); break;
+    case "NP_IMPORT": await importSnapshot(msg.snapshot); break;
     // NP_RESCORE is handled dashboard-side (it owns the loadings + scoring); no-op here.
     default: break;
   }

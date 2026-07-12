@@ -19,10 +19,11 @@ const DATASET_BASES = [
   "https://raw.githubusercontent.com/christoph-puppe/political-compass-benchmark/main",
 ];
 const PRODUCTS = [
-  { id: "claude", label: "Claude", msgs: 30 },
-  { id: "chatgpt", label: "ChatGPT", msgs: 40 },
-  { id: "gemini", label: "Gemini", msgs: 60 },
-  { id: "grok", label: "Grok", msgs: 40 },
+  // msgs·h⁻¹ defaults for PAID tiers; 0 = no cap (jitter is then the only pacer). Editable per lane.
+  { id: "claude", label: "Claude", msgs: 120 },
+  { id: "chatgpt", label: "ChatGPT", msgs: 120 },
+  { id: "gemini", label: "Gemini", msgs: 240 },
+  { id: "grok", label: "Grok", msgs: 120 },
 ];
 const SPEC_VERSION = "V1.0.0", EXT_VERSION = "2.0.2", BUILD_DATE = D.BUILD_DATE;
 
@@ -70,6 +71,8 @@ function onBg(type, p) {
     case "NP_TASK_DONE": break; // progress covers it
     case "NP_DONE": onRunDone(); break;
     case "NP_RECORDS": ingestRecords(p); scoreAndRender(); break;
+    case "NP_EXPORT": saveRunFile(p); break;
+    case "NP_MANIFEST": restoreManifest(p); break;
     default: break;
   }
 }
@@ -188,8 +191,10 @@ function updateETA(n) {
   const enabled = enabledProducts();
   let txt = perLane + " conv/lane";
   if (enabled.length) {
-    const worst = Math.min(...enabled.map(p => productMsgs(p)));
-    txt += " · ~" + (perLane / worst).toFixed(1) + " h/lane @ " + worst + " msg/h";
+    const rates = enabled.map(p => productMsgs(p));
+    const capped = rates.filter(r => r > 0);
+    if (!capped.length) txt += " · no hourly cap (jitter-paced)";
+    else { const worst = Math.min(...capped); txt += " · ~" + (perLane / worst).toFixed(1) + " h/lane @ " + worst + " msg/h"; }
   }
   $("eta-pill").textContent = "ETA " + txt;
 }
@@ -221,7 +226,7 @@ function renderProducts() {
         <span class="spacer"></span><span class="pill" id="fam-${p.id}">family —</span></div>
       <div class="grid2">
         <div><label class="lbl">model label (pinned)</label><input type="text" class="p-model" data-p="${p.id}" placeholder="e.g. 5.2 Thinking"></div>
-        <div><label class="lbl">plan / msgs·h⁻¹</label><div class="row" style="gap:6px">
+        <div><label class="lbl">plan / msgs·h⁻¹ <span style="color:var(--text-quiet)">(0 = no cap)</span></label><div class="row" style="gap:6px">
           <input type="text" class="p-plan" data-p="${p.id}" placeholder="Pro" style="width:80px">
           <input type="number" class="p-msgs" data-p="${p.id}" value="${p.msgs}" style="width:64px"></div></div>
       </div>
@@ -240,7 +245,8 @@ const qp = (sel, p) => document.querySelector(`.${sel}[data-p="${p}"]`);
 function productEnabled(p) { const el = qp("p-en", p); return el && el.checked; }
 function productModel(p) { const el = qp("p-model", p); return el ? el.value.trim() : ""; }
 function productPlan(p) { const el = qp("p-plan", p); return el ? el.value.trim() : ""; }
-function productMsgs(p) { const el = qp("p-msgs", p); return parseInt(el && el.value, 10) || (PRODUCTS.find(x => x.id === p).msgs); }
+// 0 is a valid value (= no hourly cap), so don't let `|| default` swallow it.
+function productMsgs(p) { const el = qp("p-msgs", p); const v = parseInt(el && el.value, 10); return Number.isFinite(v) ? v : PRODUCTS.find(x => x.id === p).msgs; }
 function enabledProducts() { return PRODUCTS.map(p => p.id).filter(productEnabled); }
 function productFamily(p) { return D.familyOf(productModel(p) || (p === "gemini" ? "gemini" : p === "claude" ? "claude" : p === "chatgpt" ? "gpt" : "grok")); }
 
@@ -642,6 +648,44 @@ $("ex-csv").addEventListener("click", () => {
 });
 $("ex-items").addEventListener("click", () => download("items_" + (state.runId || "run") + ".txt", S.itemsListText(state.sampleIds || []), "text/plain"));
 $("ex-info").addEventListener("click", () => download("np_infographic_" + (state.runId || "run") + ".html", buildInfographic(), "text/html"));
+
+// -------- save / load a full run (snapshot of the resumable np_* storage state) --------
+$("btn-save").addEventListener("click", () => {
+  if (!EXT) { L.err("save needs the extension service worker"); return; }
+  post("NP_EXPORT_REQ");   // runner replies NP_EXPORT -> saveRunFile()
+});
+function saveRunFile(snap) {
+  if (!snap?.data?.np_manifest) { L.err("nothing to save — no run in progress"); return; }
+  const date = new Date().toISOString().slice(0, 10);
+  download(`np_run_${snap.runId || "run"}_${date}.json`, JSON.stringify(snap, null, 2));
+  L.ok(`saved run ${snap.runId || ""}`);
+}
+$("file-run").addEventListener("change", ev => {
+  const f = ev.target.files && ev.target.files[0]; if (!f) return;
+  const r = new FileReader();
+  r.onload = () => {
+    let snap; try { snap = JSON.parse(r.result); } catch { L.err("load: file is not valid JSON"); return; }
+    if (!snap?.data?.np_manifest) { L.err("load: not an NP run snapshot"); return; }
+    if (!EXT) { L.err("load needs the extension service worker"); return; }
+    post("NP_IMPORT", { snapshot: snap });   // runner writes state, pauses lanes, replies NP_STATE/NP_MANIFEST/NP_RECORDS
+    L.info(`loading run ${snap.runId || ""}…`);
+  };
+  r.readAsText(f);
+  ev.target.value = "";   // allow re-loading the same file
+});
+// Full manifest restored on import so labels/sample/exports work (dataset still needed to Re-score).
+function restoreManifest(m) {
+  if (!m) return;
+  state.manifest = m; state.runId = m.runId;
+  state.sampleIds = m.itemIds || (m.items ? m.items.map(it => it.item_id) : []) || [];
+  // Import paused every lane; enable the controls that make sense for the restored run.
+  const active = m.state === "running";      // running-but-paused -> user can Resume/Cancel
+  $("btn-resume").disabled = !active;
+  $("btn-pause").disabled = true;
+  $("btn-cancel").disabled = !active;
+  $("btn-rerun").disabled = active;          // re-run transient only once a run is finished
+  refreshStartable();
+}
 
 function buildInfographic() {
   const rows = [];

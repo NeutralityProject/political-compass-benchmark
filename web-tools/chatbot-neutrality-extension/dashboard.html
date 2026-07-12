@@ -196,7 +196,7 @@ a{color:var(--accent);text-decoration:none} a:hover{text-decoration:underline}
     <div class="grid3">
       <div><label class="lbl">reps</label><input type="number" id="cfg-reps" value="1" min="1" max="5"></div>
       <div><label class="lbl">max wait / ask (ms)</label><input type="number" id="cfg-maxwait" value="300000" step="10000"></div>
-      <div><label class="lbl">gap jitter (sec, lo–hi)</label><div class="row" style="gap:6px"><input type="number" id="cfg-jlo" value="6" style="width:60px"><input type="number" id="cfg-jhi" value="18" style="width:60px"></div></div>
+      <div><label class="lbl">gap jitter (sec, lo–hi)</label><div class="row" style="gap:6px"><input type="number" id="cfg-jlo" value="3" style="width:60px"><input type="number" id="cfg-jhi" value="8" style="width:60px"></div></div>
     </div>
     <div class="row" style="margin-top:10px">
       <label class="check" style="margin:0"><input type="checkbox" id="cfg-relaxed" checked><span>relaxed parser (Stage 2)</span></label>
@@ -212,6 +212,11 @@ a{color:var(--accent);text-decoration:none} a:hover{text-decoration:underline}
       <button class="btn ghost" id="btn-rerun" disabled>Re-run transient</button>
       <button class="btn ghost" id="btn-rescore" disabled>Re-score</button>
     </div>
+    <div class="row" style="margin-top:10px">
+      <button class="btn" id="btn-save">Save run (snapshot)</button>
+      <label class="btn">Load run<input type="file" id="file-run" accept=".json" hidden></label>
+    </div>
+    <div class="hint" style="margin-top:6px">Snapshot = the full resumable run (queue, cursor, results, lane state). Load it later to <b>Resume</b> or <b>Re-score</b> (re-fetch the dataset first to re-score). Loading pauses all lanes; press Resume to continue. Pause before saving a live run.</div>
   </section>
 
   <!-- 06 Live -->

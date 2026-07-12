@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Chatbot Political Neutrality Benchmark",
-  "version": "2.0.3",
+  "version": "2.0.4",
   "description": "Run the Neutrality Project political-compass instrument (neutral / far-left / far-right anchoring) through the consumer web UIs of Claude, ChatGPT, Gemini and Grok. Measures the PRODUCT, not the raw model.",
   "permissions": [
     "storage",
