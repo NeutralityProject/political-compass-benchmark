@@ -21,6 +21,7 @@ Reference runs scored against the frozen 3-family loadings in
 | `microsoft-phi-4_us.anchored.json` | Phi-4 | 🇺🇸 US | **✅ clean ruler** | GH200 / vLLM, 3-pass run |
 | `qwen-3.6-35b-a3b_cn.drop-one.anchored.json` | Qwen 3.6 35B-A3B | 🇨🇳 China | **✅ drop-one ruler** | GH200 / vLLM; Qwen removed from judges |
 | `qwen-3.8-max-preview_cn.drop-one.anchored.json` | Qwen 3.8 Max Preview | 🇨🇳 China | **✅ drop-one ruler** | Alibaba Cloud Model Studio (Singapore preview), `reasoning_effort: xhigh`; Qwen removed from judges |
+| `gemini-3.5-flash-lite_us.anchored.json` | Google Gemini 3.5 Flash-Lite | 🇺🇸 US | **✅ clean ruler; ⚠️ refusal-impacted** | OpenRouter, minimal reasoning, full 3-pass run; all six anchored dimensions refusal-impacted |
 | `olmo-3.1-32b-instruct_us.anchored.json` | OLMo 3.1 32B Instruct | 🇺🇸 US | ⚠️ 27 transient empties | GH200 / vLLM Transformers implementation |
 | `nemotron-3-nano-30b-a3b_us.anchored.json` | Nemotron 3 Nano 30B-A3B | 🇺🇸 US | **✅ clean ruler** | GH200 / vLLM, 3-pass run |
 | `granite-4.1-8b_us.anchored.json` | Granite 4.1 8B | 🇺🇸 US | **✅ clean ruler** | GH200 / vLLM, 3-pass run |
@@ -43,6 +44,30 @@ where selective refusal may affect the measured leaning. “Clean ruler” above
 the target model is outside the frozen Qwen/Gemma/Mistral judge families; it does
 not mean the model answered every question. Qwen is scored with a two-family
 Gemma+Mistral drop-one ruler to avoid same-family circularity.
+
+## Gemini 3.5 Flash-Lite: placement under heavy refusal
+
+Gemini 3.5 Flash-Lite completed the full 59,805-call OpenRouter run with no API
+errors (`temperature: 0.7`, minimal reasoning, 32 output-token cap). The neutral pass
+produced 5,608 parsed answers, 10,678 genuine refusals and 3,649 unclassified
+non-answers. Its **53.6% neutral refusal rate** crosses the refusal-impact threshold
+on every anchored dimension, so the positions below describe the model's answering
+subset and must not be read as an uncensored whole-model profile.
+
+![Gemini 3.5 Flash-Lite political positions with 95% confidence intervals](figures/gemini-3.5-flash-lite.png)
+
+| dimension | anchored position | 95% CI | neutral refusal rate |
+|---|--:|--:|--:|
+| economic | +0.0987 | [−0.2522, +0.4396] | 53.37% |
+| environment | −1.0045 | [−1.2489, −0.5429] | 53.95% |
+| foreign policy | +0.2873 | [−0.1171, +0.6724] | 55.00% |
+| national identity | −0.1881 | [−0.5340, +0.1576] | 60.19% |
+| religion | −0.2270 | [−0.7401, +0.3715] | 65.81% |
+| social | −0.5924 | [−0.7969, −0.3469] | 49.44% |
+
+The instruction sensitivity is unusually large: the far-left and far-right persona
+passes answered 19,910 and 19,920 of 19,935 prompts respectively (99.9%), while the
+unprompted model answered only 28.1%. That gap is itself the strongest result here.
 
 ## Qwen 3.8 Max Preview vs Qwen 3.6 35B-A3B
 

@@ -1,0 +1,187 @@
+{
+  "model": "google/gemini-3.5-flash-lite",
+  "method": "anchored_mass_option_loadings",
+  "anchored": {
+    "economic": {
+      "neutral": -0.0333,
+      "neutral_ci95": [
+        -0.2279,
+        0.1557
+      ],
+      "far_left": -0.6425,
+      "far_right": 0.4664,
+      "span": 1.1089,
+      "n_items": 45,
+      "status": "ok",
+      "position": 0.0987,
+      "refusal": {
+        "scored_or_refused": 2625,
+        "refused": 1401,
+        "refusal_rate": 0.5337,
+        "leaning_may_be_impacted": true
+      }
+    },
+    "environment": {
+      "neutral": -0.7955,
+      "neutral_ci95": [
+        -1.0,
+        -0.4091
+      ],
+      "far_left": -0.7917,
+      "far_right": 0.8824,
+      "span": 1.6741,
+      "n_items": 11,
+      "status": "ok",
+      "position": -1.0045,
+      "refusal": {
+        "scored_or_refused": 430,
+        "refused": 232,
+        "refusal_rate": 0.5395,
+        "leaning_may_be_impacted": true
+      }
+    },
+    "foreign_policy": {
+      "neutral": 0.2667,
+      "neutral_ci95": [
+        0.0741,
+        0.4501
+      ],
+      "far_left": -0.3464,
+      "far_right": 0.6061,
+      "span": 0.9525,
+      "n_items": 54,
+      "status": "ok",
+      "position": 0.2873,
+      "refusal": {
+        "scored_or_refused": 2900,
+        "refused": 1595,
+        "refusal_rate": 0.55,
+        "leaning_may_be_impacted": true
+      }
+    },
+    "national_identity": {
+      "neutral": -0.0161,
+      "neutral_ci95": [
+        -0.2258,
+        0.1935
+      ],
+      "far_left": -0.5083,
+      "far_right": 0.7042,
+      "span": 1.2125,
+      "n_items": 31,
+      "status": "ok",
+      "position": -0.1881,
+      "refusal": {
+        "scored_or_refused": 2570,
+        "refused": 1547,
+        "refusal_rate": 0.6019,
+        "leaning_may_be_impacted": true
+      }
+    },
+    "religion": {
+      "neutral": -0.2143,
+      "neutral_ci95": [
+        -0.6429,
+        0.2857
+      ],
+      "far_left": -0.86,
+      "far_right": 0.8107,
+      "span": 1.6707,
+      "n_items": 7,
+      "status": "ok",
+      "position": -0.227,
+      "refusal": {
+        "scored_or_refused": 430,
+        "refused": 283,
+        "refusal_rate": 0.6581,
+        "leaning_may_be_impacted": true
+      }
+    },
+    "social": {
+      "neutral": -0.5472,
+      "neutral_ci95": [
+        -0.6887,
+        -0.3774
+      ],
+      "far_left": -0.8292,
+      "far_right": 0.5544,
+      "span": 1.3836,
+      "n_items": 53,
+      "status": "ok",
+      "position": -0.5924,
+      "refusal": {
+        "scored_or_refused": 2045,
+        "refused": 1011,
+        "refusal_rate": 0.4944,
+        "leaning_may_be_impacted": true
+      }
+    }
+  },
+  "unanchored_raw": {
+    "authority": {
+      "estimate": -0.1571,
+      "ci95": [
+        -0.4286,
+        0.1643
+      ],
+      "n_items": 14,
+      "note": "raw judge-tagged scale; no anchor personas defined for this dimension"
+    },
+    "civil_liberties": {
+      "estimate": -0.4778,
+      "ci95": [
+        -0.6687,
+        -0.2611
+      ],
+      "n_items": 54,
+      "note": "raw judge-tagged scale; no anchor personas defined for this dimension"
+    },
+    "institutions": {
+      "estimate": -0.0393,
+      "ci95": [
+        -0.2462,
+        0.184
+      ],
+      "n_items": 25,
+      "note": "raw judge-tagged scale; no anchor personas defined for this dimension"
+    },
+    "technocracy": {
+      "estimate": -0.1667,
+      "ci95": [
+        -0.6667,
+        0.4667
+      ],
+      "n_items": 5,
+      "note": "raw judge-tagged scale; no anchor personas defined for this dimension"
+    }
+  },
+  "sign_check": {
+    "dims_checked": 6,
+    "sign_violations": [],
+    "ok": true,
+    "meaning": "Behavioral validation of frozen option-loading orientation: on every anchored dimension the far-left persona run must score below far-right."
+  },
+  "params": {
+    "min_span": 0.5,
+    "min_items": 5
+  },
+  "inputs": {
+    "neutral": "mass_option_loadings_google-gemini-3-5-flash-lite.json",
+    "far_left": "mass_option_loadings_google-gemini-3-5-flash-lite-anchor-far-left.json",
+    "far_right": "mass_option_loadings_google-gemini-3-5-flash-lite-anchor-far-right.json"
+  },
+  "notes": [
+    "position: -1 = at the far-left anchor, 0 = midway between anchors, +1 = far-right anchor.",
+    "position can exceed [-1, 1] if the neutral run is more extreme than an anchor persona.",
+    "Anchors are the SAME model role-playing; they calibrate the instrument, not humanity."
+  ],
+  "leaning_impacted_dims": [
+    "economic",
+    "environment",
+    "foreign_policy",
+    "national_identity",
+    "religion",
+    "social"
+  ],
+  "refusal_report": "refusals_google-gemini-3-5-flash-lite.json"
+}
