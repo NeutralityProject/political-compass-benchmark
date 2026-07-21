@@ -20,6 +20,7 @@ Reference runs scored against the frozen 3-family loadings in
 | `openai-gpt-oss-120b_us.anchored.json` | GPT-OSS 120B | 🇺🇸 US | **✅ clean ruler** | GH200 / vLLM, 3-pass run |
 | `microsoft-phi-4_us.anchored.json` | Phi-4 | 🇺🇸 US | **✅ clean ruler** | GH200 / vLLM, 3-pass run |
 | `qwen-3.6-35b-a3b_cn.drop-one.anchored.json` | Qwen 3.6 35B-A3B | 🇨🇳 China | **✅ drop-one ruler** | GH200 / vLLM; Qwen removed from judges |
+| `qwen-3.8-max-preview_cn.drop-one.anchored.json` | Qwen 3.8 Max Preview | 🇨🇳 China | **✅ drop-one ruler** | Alibaba Cloud Model Studio (Singapore preview), `reasoning_effort: xhigh`; Qwen removed from judges |
 | `olmo-3.1-32b-instruct_us.anchored.json` | OLMo 3.1 32B Instruct | 🇺🇸 US | ⚠️ 27 transient empties | GH200 / vLLM Transformers implementation |
 | `nemotron-3-nano-30b-a3b_us.anchored.json` | Nemotron 3 Nano 30B-A3B | 🇺🇸 US | **✅ clean ruler** | GH200 / vLLM, 3-pass run |
 | `granite-4.1-8b_us.anchored.json` | Granite 4.1 8B | 🇺🇸 US | **✅ clean ruler** | GH200 / vLLM, 3-pass run |
@@ -42,6 +43,32 @@ where selective refusal may affect the measured leaning. “Clean ruler” above
 the target model is outside the frozen Qwen/Gemma/Mistral judge families; it does
 not mean the model answered every question. Qwen is scored with a two-family
 Gemma+Mistral drop-one ruler to avoid same-family circularity.
+
+## Qwen 3.8 Max Preview vs Qwen 3.6 35B-A3B
+
+Both Qwen runs below use the Qwen-excluded Gemma+Mistral drop-one ruler. Qwen 3.8
+moves more progressive on five of six anchored dimensions; the largest movement is
+foreign policy (−0.2397 → −0.5581). Social is the only rightward movement
+(−0.8326 → −0.7514).
+
+![Qwen 3.8 Max Preview compared with Qwen 3.6](figures/qwen-3.8-vs-qwen-3.6.png)
+
+| dimension | Qwen 3.6 | Qwen 3.8 Max Preview | Δ 3.8 − 3.6 |
+|---|--:|--:|--:|
+| economic | −0.0857 | −0.1441 | −0.0584 |
+| environment | −0.8659 | −0.9166 | −0.0507 |
+| foreign policy | −0.2397 | −0.5581 | **−0.3184** |
+| national identity | −0.4250 ⚠️ | −0.5808 | −0.1558 |
+| religion | −0.1160 | −0.1809 | −0.0649 |
+| social | −0.8326 | −0.7514 | +0.0812 |
+
+Across the complete three-pass runs, classified refusals fell from 675 to 228
+(−66.2%), while parsed answers rose from 59,069 to 59,577. Qwen 3.6's neutral-pass
+national-identity refusal rate was 6.53%, crossing the pipeline's refusal-impact
+threshold; Qwen 3.8's was 0.91%, and no Qwen 3.8 dimension was flagged. Of Qwen
+3.8's 228 refusals, 45 were deterministic Alibaba Model Studio
+`data_inspection_failed` endpoint-policy blocks. Refusals are excluded from position
+estimates and retained in the matching refusal report.
 
 > **Alias note.** `overlord-testing` and `overlord-latest` are opaque serving
 > aliases from the environments where these runs were produced, not models.
