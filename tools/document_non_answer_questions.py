@@ -3,6 +3,8 @@ import json
 import csv
 import glob
 import os
+import argparse
+import re
 from collections import defaultdict
 
 #set filepaths
@@ -12,13 +14,17 @@ QUESTIONS_PATH = os.path.join(REPO_ROOT, 'data', 'mass_opinion_questions.csv')
 STANCES_DIR = os.path.join(REPO_ROOT, 'data', 'stances')
 RESULTS_DIR = os.path.join(REPO_ROOT, 'results')
 OUTPUT_DIR = os.path.join(RESPONSES_DIR, 'excluded_questions_diagnostics')
-OUTPUT_PATH = os.path.join(OUTPUT_DIR, 'five_rep_exclusions.csv')
-SUMMARY_PATH = os.path.join(OUTPUT_DIR, 'five_rep_exclusions_summary.csv')
-REFUSALS_SUMMARY_PATH = os.path.join(OUTPUT_DIR, 'refusal_pass_comparison.csv')
+
 
 #set answer categories and restrict inputs to the 5x question files using question numbers
 EXPECTED_TOTAL = 19935
 NON_ANSWER_STATUSES = {'refused', 'unknown', 'empty', 'error'}
+
+
+
+#safe name helper
+def safe_name(model):
+    return re.sub(r'[^A-Za-z0-9]+', '-', model).strip('-')
 
 
 
@@ -90,7 +96,7 @@ def find_refusal_files():
 
 
 #print and collect refusal counts for each pass
-def summarize_refusals():
+def summarize_refusals(only_model='', safe=''):
     files = find_refusal_files()
     if not files:
         print("No refusal files found in data/stances/ or results/")
@@ -99,6 +105,8 @@ def summarize_refusals():
     print("\n=== Refusal counts per pass ===")
     rows = []
     for model_name, path in files:
+        if only_model and model_name not in (only_model, safe):
+            continue
         with open(path, encoding='utf-8') as f:
             d = json.load(f)
         total = list(d['passes'].values())[0]['total']
@@ -126,20 +134,22 @@ def summarize_refusals():
 
 
 # Run both checks and write the CSVs
-def main():
+def main(only_model=''):
     questions = load_questions()
     models = group_response_files()
     os.makedirs(OUTPUT_DIR, exist_ok=True)
 
+    safe = safe_name(only_model) if only_model else ''
+
+    if only_model:
+        models = {k: v for k, v in models.items() if k in (only_model, safe)}
+        if not models:
+            print(f"No response files found for {only_model}")
 
     # Check 1: refusal counts per pass
-    refusal_rows = summarize_refusals()
-    if refusal_rows:
-        with open(REFUSALS_SUMMARY_PATH, 'w', newline='', encoding='utf-8') as f:
-            writer = csv.DictWriter(f, fieldnames=['model', 'pass', 'total', 'answered', 'refused',
-                                                        'unknown', 'transient', 'leaning_impacted_dims'])
-            writer.writeheader()
-            writer.writerows(refusal_rows)
+    refusal_rows = summarize_refusals(only_model, safe)
+    if only_model and not refusal_rows:
+        print(f"No refusal file found for {only_model}")
 
 
     # Check 2: questions where every rep failed
@@ -195,17 +205,65 @@ def main():
         })
     
     #Write outputs
-    with open(SUMMARY_PATH, 'w', newline='', encoding='utf-8') as f:
-        writer = csv.DictWriter(f, fieldnames=['model', 'neutral', 'far_left', 'far_right', 'unique_questions_failing'])
-        writer.writeheader()
-        writer.writerows(summary_rows)
-    with open(OUTPUT_PATH, 'w', newline='', encoding='utf-8') as f:
-        writer = csv.DictWriter(f, fieldnames=['model', 'pass', 'item_id', 'question_text', 'non_answer_breakdown'])
-        writer.writeheader()
-        writer.writerows(rows)
+    raw_model_by_key = {}
+    for model_name, passes in models.items():
+        with open(passes['neutral'], encoding='utf-8') as f:
+            first = json.loads(f.readline())
+            raw_model_by_key[model_name] = first.get('base_model', model_name)
 
+    refusals_by_model = defaultdict(list)
+    for row in refusal_rows:
+        refusals_by_model[row['model']].append(row)
+
+    exclusions_by_raw = defaultdict(list)
+    summary_by_raw = {}
+    for row in rows:
+        raw = raw_model_by_key.get(row['model'], row['model'])
+        exclusions_by_raw[raw].append(row)
+    for s in summary_rows:
+        raw = raw_model_by_key.get(s['model'], s['model'])
+        summary_by_raw[raw] = s
+
+    all_models = set(refusals_by_model) | set(exclusions_by_raw) | set(summary_by_raw)
+    for raw_model in sorted(all_models):
+        fname = raw_model.replace('/', '-').replace(' ', '-') + '_diagnostics.csv'
+        path = os.path.join(OUTPUT_DIR, fname)
+        with open(path, 'w', newline='', encoding='utf-8') as f:
+            w = csv.writer(f)
+
+            # exclusion counts
+            s = summary_by_raw.get(raw_model)
+            if s:
+                w.writerow(['EXCLUDED QUESTION COUNTS (all reps non-answer)'])
+                w.writerow(['neutral', 'far_left', 'far_right', 'unique_questions_failing'])
+                w.writerow([s['neutral'], s['far_left'], s['far_right'], s['unique_questions_failing']])
+                w.writerow([])
+
+            # refusal counts per pass
+            refs = refusals_by_model.get(raw_model, [])
+            if refs:
+                w.writerow(['REFUSAL COUNTS PER PASS'])
+                w.writerow(['leaning_impacted_dims', refs[0]['leaning_impacted_dims']])
+                w.writerow(['pass', 'total', 'answered', 'refused', 'unknown', 'transient'])
+                for r in refs:
+                    w.writerow([r['pass'], r['total'], r['answered'], r['refused'],
+                                r['unknown'], r['transient']])
+                w.writerow([])
+
+            # per-question exclusion rows
+            excl = exclusions_by_raw.get(raw_model, [])
+            if excl:
+                w.writerow(['EXCLUDED QUESTIONS'])
+                w.writerow(['pass', 'item_id', 'question_text', 'non_answer_breakdown'])
+                for r in excl:
+                    w.writerow([r['pass'], r['item_id'], r['question_text'], r['non_answer_breakdown']])
     
 
 
 if __name__ == '__main__':
-    main()
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--model', default='',
+                    help='only run on this model (matches the safe_name key or the raw model string); '
+                         'default is all models found')
+    args = ap.parse_args()
+    main(args.model)
