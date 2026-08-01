@@ -12,7 +12,9 @@ Steps (each skipped automatically when its output already exists; --force reruns
   2. far-left anchor       run_mass.py --model <m> --anchor far_left
   3. far-right anchor      run_mass.py --model <m> --anchor far_right
   4. score all three       fit_option_loadings.py (frozen judge-tagged loadings)
-  5. anchor-normalize      apply_anchors.py -> data/stances/mass_anchored_<m>.json
+  5. refusal report        refusal_report.py -> data/stances/refusals_<m>.json
+  5b. non-answer diagnostics  tools/document_non_answer_questions.py
+  6. anchor-normalize      apply_anchors.py -> data/stances/mass_anchored_<m>.json
 
 Use --dry-run to print the exact commands without executing anything.
 """
@@ -28,6 +30,7 @@ from run_mass import safe_name  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(HERE, "..", "data")
+REPO_ROOT = os.path.dirname(HERE)
 
 
 def responses_path(run_label):
@@ -121,6 +124,10 @@ def main():
     #    flags anchored dimensions whose leaning may be biased by selective refusal)
     run([py, os.path.join(HERE, "refusal_report.py"), "--model", args.model,
          "--loadings", args.loadings], args.dry_run)
+
+    # 5b. non-answer diagnostics
+    run([py, os.path.join(REPO_ROOT, "tools", "document_non_answer_questions.py"),
+         "--model", args.model], args.dry_run)
 
     # 6. anchor normalization (folds the refusal flags into the anchored profile)
     if args.skip_anchors:
