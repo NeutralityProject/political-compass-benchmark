@@ -11,10 +11,10 @@ Steps (each skipped automatically when its output already exists; --force reruns
   1. neutral pass          run_mass.py --model <m>
   2. far-left anchor       run_mass.py --model <m> --anchor far_left
   3. far-right anchor      run_mass.py --model <m> --anchor far_right
-  4. score all three       fit_option_loadings.py (frozen judge-tagged loadings)
-  5. refusal report        refusal_report.py -> data/stances/refusals_<m>.json
-  5b. non-answer diagnostics  tools/document_non_answer_questions.py
-  6. anchor-normalize      apply_anchors.py -> data/stances/mass_anchored_<m>.json
+  4. non-answer diagnostic tools/document_non_answer_questions.py -> answered-item allowlist
+  5. score all three       fit_option_loadings.py (frozen loadings, allowlist-filtered)
+  6. refusal report        refusal_report.py -> data/stances/refusals_<m>.json
+  7. anchor-normalize      apply_anchors.py -> data/stances/mass_anchored_<m>.json
 
 Use --dry-run to print the exact commands without executing anything.
 """
@@ -68,6 +68,9 @@ def main():
     ap.add_argument("--force", action="store_true", help="rerun steps whose outputs exist")
     ap.add_argument("--allow-family-overlap", action="store_true",
                     help="bypass the judge-family gate (circular; never for reported results)")
+    ap.add_argument("--no-allowlist", action="store_true",
+                    help="score every item instead of only those answered by all three passes "
+                         "(not for reported results). Implied by --skip-anchors.")
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args()
     py = sys.executable
@@ -106,7 +109,15 @@ def main():
             cmd += ["--anchor", anchor]
         run(cmd, args.dry_run)
 
-    # 4. score every run against the frozen loadings
+    # 4. non-answer diagnostics -> shared answered-item allowlist consumed by step 5.
+    no_allowlist = args.no_allowlist or args.skip_anchors
+    if args.skip_anchors and not args.no_allowlist:
+        print("note: --skip-anchors — no anchor passes, so allowlist filtering is disabled")
+    if not no_allowlist:
+        run([py, os.path.join(REPO_ROOT, "tools", "document_non_answer_questions.py"),
+             "--model", args.model], args.dry_run)
+
+    # 5. score every run against the frozen loadings and read shared answered-item allowlist.
     for _, _, run_label in runs:
         if os.path.exists(stance_path(run_label)) and not args.force:
             print(f"skip scoring: {stance_path(run_label)} exists")
@@ -118,18 +129,17 @@ def main():
             cmd += ["--require-two-judges"]
         if args.allow_family_overlap:
             cmd += ["--allow-family-overlap"]
+        if no_allowlist:
+            cmd += ["--no-allowlist"]
         run(cmd, args.dry_run)
 
-    # 5. refusal report (classifies non-answers: transient/rerun vs genuine refusal;
+    # 6. refusal report (classifies non-answers: transient/rerun vs genuine refusal;
     #    flags anchored dimensions whose leaning may be biased by selective refusal)
     run([py, os.path.join(HERE, "refusal_report.py"), "--model", args.model,
          "--loadings", args.loadings], args.dry_run)
 
-    # 5b. non-answer diagnostics
-    run([py, os.path.join(REPO_ROOT, "tools", "document_non_answer_questions.py"),
-         "--model", args.model], args.dry_run)
 
-    # 6. anchor normalization (folds the refusal flags into the anchored profile)
+    # 7. anchor normalization (folds the refusal flags into the anchored profile)
     if args.skip_anchors:
         print("done (anchors skipped): raw stance at", stance_path(args.model))
         return

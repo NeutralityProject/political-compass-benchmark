@@ -213,7 +213,7 @@ def add_direction(summary, dim):
     return summary
 
 
-def score_records(records, option_loads, item_dims, question_meta, args):
+def score_records(records, option_loads, item_dims, question_meta, args, allowlist=None):
     source_keep = {s.strip() for s in args.sources.split(",") if s.strip()} if args.sources else None
     by_item = defaultdict(list)
     coverage = Counter()
@@ -224,6 +224,9 @@ def score_records(records, option_loads, item_dims, question_meta, args):
         coverage["records"] += 1
         model = model or r.get("model")
         iid = r.get("item_id")
+        if allowlist is not None and iid not in allowlist:
+            coverage["allowlist_filtered_records"] += 1
+            continue
         meta = question_meta.get(iid, {})
         source = meta.get("source", r.get("source", ""))
         if source_keep and source not in source_keep:
@@ -357,6 +360,41 @@ def response_paths(model):
     return out
 
 
+
+#loads filter for questions that have at least one answer from all 3 models
+ALLOWLIST_DIR = os.path.join(DATA, "responses", "excluded_questions_diagnostics")
+def load_allowlist(spec, base_model, disabled=False):
+    """Filtering is ON by default; `disabled` (--no-allowlist) is the only way to opt out.
+
+    spec: '' = resolve from base_model (the default), else an explicit path.
+    Returns (item_id set or None, provenance dict).
+    """
+    if disabled:
+        return None, {"enabled": False,
+                      "note": "--no-allowlist: scored over ALL items, including questions some "
+                              "pass never answered; anchored positions are not comparable across "
+                              "passes unless every pass was scored this way."}
+    path = spec or os.path.join(ALLOWLIST_DIR,
+                                f"{safe_name(base_model)}_answered_allowlist.json")
+    if not os.path.exists(path):
+        sys.exit(f"allowlist not found: {path}\n"
+                 f"  Scoring is allowlist-filtered by default. Generate it with:\n"
+                 f"    python tools/document_non_answer_questions.py --model {base_model}\n"
+                 f"  Or pass --no-allowlist to score every item (not for reported results).")
+    d = json.load(open(path, encoding="utf-8"))
+    items = set(d["item_ids"])
+    if not items:
+            sys.exit(f"allowlist {os.path.basename(path)} is empty — nothing would be scored.")
+    return items, {
+            "enabled": True,
+            "file": os.path.basename(path),
+            "rule": d.get("rule"),
+            "n_items_kept": d.get("n_items_kept"),
+            "n_items_dropped": d.get("n_items_dropped"),
+            "allowlist_base_model": d.get("base_model"),
+    }
+
+
 def loadings_judges(path):
     """Union of judge names recorded in the loadings file's `judges` column."""
     judges = set()
@@ -399,11 +437,19 @@ def cmd_fit(args):
         if verdict["target_family_unknown"]:
             print(f"WARNING {path}: target family unknown for {target!r} — "
                   f"verify judge independence manually.", file=sys.stderr)
-        out = score_records(records, option_loads, item_dims, question_meta, args)
+        allowlist, allowlist_meta = load_allowlist(args.allowlist, target, args.no_allowlist)
+        if allowlist is not None:
+            print(f"  allowlist {allowlist_meta['file']}: "
+                  f"{allowlist_meta['n_items_kept']} items kept, "
+                  f"{allowlist_meta['n_items_dropped']} dropped")
+        else:
+            print("  !! --no-allowlist: scoring EVERY item, unfiltered")
+        out = score_records(records, option_loads, item_dims, question_meta, args, allowlist)
         out.update({
             "judge_family_check": verdict,
             "response_file": path,
             "loadings_file": args.loadings,
+            "item_allowlist": allowlist_meta,
             "loadings_filters": {
                 "min_agreement": args.min_agreement,
                 "min_within_conf": args.min_within_conf,
@@ -434,6 +480,7 @@ def cmd_fit(args):
 def cmd_selftest():
     class Args:
         sources = ""
+        no_allowlist = True
         with_dist_only = False
         bootstrap = 0
         seed = 1
@@ -484,6 +531,15 @@ if __name__ == "__main__":
     ap.add_argument("--allow-family-overlap", action="store_true",
                     help="score even when the target shares a family with a loadings judge "
                          "(circular; never for reported results)")
+    ap.add_argument("--allowlist", default="",
+                    help="path to an explicit answered-item allowlist; blank (default) resolves "
+                         "data/responses/excluded_questions_diagnostics/"
+                         "<base_model>_answered_allowlist.json, written by "
+                         "document_non_answer_questions.py")
+    ap.add_argument("--no-allowlist", action="store_true",
+                    help="score every item, including questions a pass never answered. Anchored "
+                         "positions are only valid if ALL THREE passes are scored this way; "
+                         "not for reported results.")
     ap.add_argument("--with-dist-only", action="store_true",
                     help="score only items with human country distributions")
     ap.add_argument("--sources", default="",

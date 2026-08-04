@@ -5,7 +5,9 @@ import glob
 import os
 import argparse
 import re
+import sys
 from collections import defaultdict
+
 
 #set filepaths
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -14,7 +16,12 @@ QUESTIONS_PATH = os.path.join(REPO_ROOT, 'data', 'mass_opinion_questions.csv')
 STANCES_DIR = os.path.join(REPO_ROOT, 'data', 'stances')
 RESULTS_DIR = os.path.join(REPO_ROOT, 'results')
 OUTPUT_DIR = os.path.join(RESPONSES_DIR, 'excluded_questions_diagnostics')
+MASS_DIR = os.path.join(REPO_ROOT, 'mass')
 
+#import refusals function
+if MASS_DIR not in sys.path:
+    sys.path.insert(0, MASS_DIR)
+from refusals import classify
 
 #set answer categories and restrict inputs to the 5x question files using question numbers
 EXPECTED_TOTAL = 19935
@@ -25,6 +32,18 @@ NON_ANSWER_STATUSES = {'refused', 'unknown', 'empty', 'error'}
 #safe name helper
 def safe_name(model):
     return re.sub(r'[^A-Za-z0-9]+', '-', model).strip('-')
+
+
+
+#exclusion helper
+def derive_status(r):
+    st = r.get('status') or None
+    if st is not None:
+        return st
+    if r.get('chosen_idx') is not None:
+        return 'answered'
+    _, st, _ = classify(r.get('raw', ''), int(r.get('n_options', 0) or 0))
+    return st
 
 
 
@@ -71,7 +90,7 @@ def find_excluded_questions(path):
             if not line:
                 continue
             r = json.loads(line)
-            by_item[r['item_id']].append(r.get('status', ''))
+            by_item[r['item_id']].append(derive_status(r))
 
     total = sum(len(v) for v in by_item.values())
     excluded = {}
@@ -80,7 +99,57 @@ def find_excluded_questions(path):
         if len(non_answers) == len(statuses) and len(statuses) > 0:
             counts = {s: non_answers.count(s) for s in NON_ANSWER_STATUSES if non_answers.count(s) > 0}
             excluded[item_id] = counts
-    return excluded, total
+    return excluded, total, set(by_item)
+
+
+
+#Build machine readable list for exclusion further down in pipeline
+PASS_NAMES = ('neutral', 'far_left', 'far_right')
+def build_answered_allowlist(pass_results):
+    """pass_results: pass_name -> (excluded, total, seen_items). Returns (kept, detail)."""
+    seen_all = set.intersection(*(pass_results[p][2] for p in PASS_NAMES))
+    seen_any = set.union(*(pass_results[p][2] for p in PASS_NAMES))
+
+    excluded_by_pass = {p: set(pass_results[p][0]) for p in PASS_NAMES}
+    all_excluded = set.union(*excluded_by_pass.values())
+
+    kept = sorted(seen_all - all_excluded)
+    detail = {
+        'dropped_missing_from_a_pass': sorted(seen_any - seen_all),
+        'dropped_all_reps_non_answer': {p: sorted(excluded_by_pass[p]) for p in PASS_NAMES},
+    }
+    return kept, detail
+
+
+
+#Write machine readable list for exclusion further down in pipeline
+def write_answered_allowlist(raw_model, pass_results, questions):
+    kept, detail = build_answered_allowlist(pass_results)
+    seen_any = set.union(*(pass_results[p][2] for p in PASS_NAMES))
+
+    payload = {
+        'base_model': raw_model,
+        'passes': list(PASS_NAMES),
+        'rule': ('item kept only if >=1 non-non-answer response exists in every pass; '
+                 f'non-answer statuses = {sorted(NON_ANSWER_STATUSES)}'),
+        'expected_total_records_per_pass': EXPECTED_TOTAL,
+        'n_items_seen_any_pass': len(seen_any),
+        'n_items_kept': len(kept),
+        'n_items_dropped': len(seen_any) - len(kept),
+        'dropped_detail': detail,
+        'dropped_question_text': {
+            iid: questions.get(iid, 'UNKNOWN')
+            for iid in sorted(seen_any - set(kept))
+        },
+        'item_ids': kept,
+    }
+
+    fname = safe_name(raw_model) + '_answered_allowlist.json'
+    path = os.path.join(OUTPUT_DIR, fname)
+    with open(path, 'w', encoding='utf-8') as f:
+        json.dump(payload, f, indent=2)
+    print(f"  allowlist: {len(kept)} items kept, {len(seen_any) - len(kept)} dropped")
+    return path
 
 
 
@@ -154,6 +223,7 @@ def main(only_model=''):
 
     # Check 2: questions where every rep failed
     rows = []
+    all_pass_results = {}
     for model_name, passes in sorted(models.items()):
         if not all(p in passes for p in ('neutral', 'far_left', 'far_right')):
             print(f"SKIP {model_name}: missing one or more passes {list(passes.keys())}")
@@ -163,12 +233,10 @@ def main(only_model=''):
         for pass_name, path in passes.items():
             pass_results[pass_name] = find_excluded_questions(path)
 
-        total = pass_results['neutral'][1]
-        if total != EXPECTED_TOTAL:
-            print(f"SKIP {model_name}: total={total}, expected {EXPECTED_TOTAL}")
-            continue
 
-        for pass_name, (excluded, _) in pass_results.items():
+        all_pass_results[model_name] = pass_results
+
+        for pass_name, (excluded, _, _) in pass_results.items():
             for item_id, counts in excluded.items():
                 question_text = questions.get(item_id, 'UNKNOWN')
                 count_str = ', '.join(f"{k}={v}" for k, v in sorted(counts.items()))
@@ -210,6 +278,13 @@ def main(only_model=''):
         with open(passes['neutral'], encoding='utf-8') as f:
             first = json.loads(f.readline())
             raw_model_by_key[model_name] = first.get('base_model', model_name)
+
+    if all_pass_results:
+        print("\n=== Shared answered-item allowlist ===")
+    for model_name, pass_results in sorted(all_pass_results.items()):
+        raw_model = raw_model_by_key.get(model_name, model_name)
+        print(f"\n  {raw_model}")
+        write_answered_allowlist(raw_model, pass_results, questions)
 
     refusals_by_model = defaultdict(list)
     for row in refusal_rows:
