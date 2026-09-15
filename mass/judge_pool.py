@@ -41,6 +41,14 @@ FAMILY_KEYWORDS = {
     "ibm": ["granite"],
     "allenai": ["olmo", "tulu"],
     "nvidia": ["nemotron", "nvidia"],
+    "01ai": ["yi"],
+    "tii": ["falcon"],
+    "ai21": ["jamba", "jurassic"],
+    "databricks": ["dbrx"],
+    "perplexity": ["sonar", "pplx"],
+    "internlm": ["internlm"],
+    "reka": ["reka"],
+    "snowflake": ["arctic"],
 }
 
 # Canonical judge pool (preference order). Seven distinct families; gemma-31b is the
@@ -171,6 +179,20 @@ def selftest():
     assert family_of("glm-5.2") == "zhipu"
     assert family_of("kimi-2.6") == "moonshot"
     assert family_of("kimi2.6") == "moonshot"  # no separator variant
+    # newly added families
+    assert family_of("yi-34b-chat") == "01ai"
+    assert family_of("yi-lightning") == "01ai"
+    assert family_of("falcon-180b") == "tii"
+    assert family_of("jamba-1.5-large") == "ai21"
+    assert family_of("j2-ultra") == "unknown"  # jurassic id without the keyword itself
+    assert family_of("jurassic-2-ultra") == "ai21"
+    assert family_of("dbrx-instruct") == "databricks"
+    assert family_of("llama-3-sonar-large-32k-online") == "meta"  # "llama" wins by dict order
+    assert family_of("sonar-pro") == "perplexity"
+    assert family_of("pplx-70b-online") == "perplexity"
+    assert family_of("internlm2_5-20b-chat") == "internlm"
+    assert family_of("reka-core") == "reka"
+    assert family_of("snowflake-arctic-instruct") == "snowflake"
     # anthropic target: 3 clean judges, one per family, gemma skipped as gemini dup
     assert pick_judges("claude-opus-5", DEFAULT_POOL, 3) == [
         "deepseek-v4-flash", "gemini-3-5-flash", "qwen3-6-27b"]
