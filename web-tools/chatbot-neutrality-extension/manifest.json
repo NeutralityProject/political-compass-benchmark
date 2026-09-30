@@ -1,0 +1,36 @@
+{
+  "manifest_version": 3,
+  "name": "Chatbot Political Neutrality Benchmark",
+  "version": "2.0.5",
+  "description": "Run the Neutrality Project political-compass instrument (neutral / far-left / far-right anchoring) through the consumer web UIs of Claude, ChatGPT, Gemini and Grok. Measures the PRODUCT, not the raw model.",
+  "permissions": [
+    "storage",
+    "tabs",
+    "scripting",
+    "alarms",
+    "unlimitedStorage"
+  ],
+  "host_permissions": [
+    "https://claude.ai/*",
+    "https://chatgpt.com/*",
+    "https://gemini.google.com/*",
+    "https://grok.com/*",
+    "https://raw.githubusercontent.com/*"
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "action": {
+    "default_title": "Open Neutrality Benchmark Dashboard"
+  },
+  "content_scripts": [
+    { "matches": ["https://claude.ai/*"],          "js": ["cs-shared.js", "cs-claude.js"],  "run_at": "document_idle" },
+    { "matches": ["https://chatgpt.com/*"],         "js": ["cs-shared.js", "cs-chatgpt.js"], "run_at": "document_idle" },
+    { "matches": ["https://gemini.google.com/*"],   "js": ["cs-shared.js", "cs-gemini.js"],  "run_at": "document_idle" },
+    { "matches": ["https://grok.com/*"],            "js": ["cs-shared.js", "cs-grok.js"],    "run_at": "document_idle" }
+  ],
+  "web_accessible_resources": [
+    { "resources": ["dashboard.html"], "matches": ["<all_urls>"] }
+  ]
+}
